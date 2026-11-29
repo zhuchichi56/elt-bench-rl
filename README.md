@@ -2,6 +2,10 @@
 
 A self-contained [Tinker](https://tinker-docs.thinkingmachines.ai/tinker/) Reinforcement Learning with Verifiable Rewards (RLVR) environment and training recipe for [ELT-Bench](https://arxiv.org/abs/2504.04808), built directly on [tinker-cookbook](https://github.com/thinking-machines-lab/tinker-cookbook).
 
+> **Implementation Design & 1-Page Summary**:
+> - 📄 **1-Page Technical Report (PDF)**: [report/main.pdf](report/main.pdf) ([LaTeX source](report/main.tex))
+> - 📝 **Concise Implementation Design (Markdown)**: [DESIGN.md](DESIGN.md)
+
 ## Key Features
 
 - **Native `tinker-cookbook` integration**: Reuses `build_agent_tool_env` (`AgentToolMessageEnv` + `EnvFromMessageEnv` with `tool_execution="sequential"`), `EnvGroupBuilder`, `RLDataset`, `RLDatasetBuilder`, and `tinker_cookbook.rl.train.main`.
