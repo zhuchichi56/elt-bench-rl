@@ -78,6 +78,9 @@ Implement a subclass of `WarehouseAdapter` in `src/elt_bench_rl/warehouses/` and
 ## Verified Results
 
 - **Grading Test #1 (Credential-free local integration test)**: `uv run pytest -v` → **11/11 passed in 3.23s** (end-to-end 11-turn rollout with SQL error recovery `reward = 1.0`, `group_size=2` schema isolation + GRPO advantage polarity check, path-jail / spec-immutability / spoofed-source-digest / hardcoded-literal-SQL anti-hacking tests, and official ELT-Bench `address` task loader check).
+- **Grading Test #2 (Live credentialed cloud Snowflake + Tinker rollout)**: `elt-rl-rollout --warehouse-type snowflake` with `thinkingmachines/Inkling-2-Mini:peft:65536:free` on live Snowflake (`ELT` database, isolated per-rollout schema + `write_pandas` + Snowflake SQL transforms + `DROP SCHEMA CASCADE` cleanup):
+  - Solved end-to-end in **10 turns** (`stop_reason=tool_stopped`, **`total_reward=1.0`**, `el_passed=1.0`, `t_passed=1.0`, `t_exact_match_rate=1.0`, `lineage_valid=1.0`, `hacking_flagged=0.0`).
+  - Also verified on local DuckDB backend in **11 turns** (`total_reward=1.0`).
 - **Grading Test #3 (Live Tinker RLVR optimization step)**: `elt-rl-train` with `thinkingmachines/Inkling-2-Mini:peft:65536:free` (`group_size=4`, `groups_per_batch=1`, `max_steps=1`) completed end-to-end:
   - Execution-derived rewards achieved `el_passed=1.0`, `t_passed=1.0`, `lineage_valid=1.0`, `reward=1.0` on completed trajectories with non-zero group advantage variance.
   - Mean environment step latency: **10.1 ms** (`0.0101s` across 30 steps); initial observation latency: **2.0 ms**.

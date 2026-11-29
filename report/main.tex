@@ -20,7 +20,7 @@
 
 \begin{center}
   {\large\bfseries End-to-End ELT-Bench RLVR Environment for Tinker}\\[1.5pt]
-  {\footnotesize He Zhu \quad$\cdot$\quad Implementation Design \& Verification Summary \quad$\cdot$\quad \texttt{elt-bench-rl}}
+  {\footnotesize He Zhu \quad$\cdot$\quad Implementation Design \& Verification Summary \quad$\cdot$\quad \href{https://github.com/zhuchichi56/elt-bench-rl}{\texttt{github.com/zhuchichi56/elt-bench-rl}}}
 \end{center}
 \vspace{-4pt}
 \hrule
@@ -69,7 +69,7 @@ Spec tampering & Editing \texttt{spec/data\_model.yaml} & \texttt{write\_file} b
 We replace container restarts with schema-level isolation ($\sim$1\,ms DuckDB, $\sim$200\,ms Snowflake), use zero-copy DataFrame loading in DuckDB (and support Snowflake zero-copy \texttt{CLONE} snapshots), cap tool outputs at 50 rows / 12K chars, and run tokenization off-loop via \texttt{EnvFromMessageEnv}.
 \begin{itemize}
   \item \textbf{Credential-free local integration test (\texttt{pytest -v}):} \textbf{11/11 passed in 3.23\,s}---11-turn error-recovery rollout ($R=1.0$), \texttt{group\_size=2} isolation + GRPO advantage polarity ($+$/$-$), all 5 anti-hacking tests (hardcoded SQL capped at $0.25$, spoofed source $0.0$), and official \textsc{ELT-Bench} \texttt{address} task loader with credential redaction.
-  \item \textbf{Live Tinker rollout (\texttt{elt-rl-rollout}):} \texttt{thinkingmachines/Inkling-2-Mini:peft:65536:free} solved the end-to-end pipeline in \textbf{11 turns} (\texttt{stop\_reason=tool\_stopped}, $R=1.0$, \texttt{el\_passed=1.0}, \texttt{t\_passed=1.0}, \texttt{lineage\_valid=1.0}).
+  \item \textbf{Live credentialed rollouts (\texttt{elt-rl-rollout}, \texttt{Inkling-2-Mini}):} Solved end-to-end on \textbf{live cloud Snowflake} in \textbf{10 turns} ($R=1.0$, \texttt{el\_passed=1.0}, \texttt{t\_passed=1.0}, \texttt{lineage\_valid=1.0}, isolated schema created \& dropped cleanly) and on \textbf{local DuckDB} in \textbf{11 turns} ($R=1.0$).
   \item \textbf{Live Tinker RLVR optimization step (\texttt{elt-rl-train}, \texttt{max\_steps=1}):} \texttt{group\_size=4}, \texttt{lr=1e-5}; achieved $R=1.0$ with non-zero group advantage variance, \textbf{10.1\,ms} mean env step latency (30 steps), \textbf{18,605} trained tokens (\texttt{optim/entropy=0.1695}), final LoRA checkpoint saved, total token cost \textbf{\$0.00}.
 \end{itemize}
 
