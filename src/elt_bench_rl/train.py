@@ -74,7 +74,7 @@ class CLIConfig:
     eval_every: int = 0
     save_every: int = 1
     base_url: str | None = None
-    behavior_if_log_dir_exists: cli_utils.LogdirBehavior = "overwrite"
+    behavior_if_log_dir_exists: cli_utils.LogdirBehavior = "delete"
 
 
 def _load_tasks(cfg: CLIConfig) -> list[ELTTask]:

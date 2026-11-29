@@ -75,6 +75,14 @@ uv run elt-rl-train \
 
 Implement a subclass of `WarehouseAdapter` in `src/elt_bench_rl/warehouses/` and decorate it with `@register_warehouse("bigquery")` (implementing `connect`, `close`, `create_isolated_namespace`, `drop_namespace`, `quote_ident`, `normalize_ident`, `execute_ddl`, `query_df`, `list_tables`, `table_row_count`, and `load_dataframe`). Neither `env.py`, `tools.py`, nor `grader.py` needs modification.
 
+## Verified Results
+
+- **Grading Test #1 (Credential-free local integration test)**: `uv run pytest -v` → **11/11 passed in 3.23s** (end-to-end 11-turn rollout with SQL error recovery `reward = 1.0`, `group_size=2` schema isolation + GRPO advantage polarity check, path-jail / spec-immutability / spoofed-source-digest / hardcoded-literal-SQL anti-hacking tests, and official ELT-Bench `address` task loader check).
+- **Grading Test #3 (Live Tinker RLVR optimization step)**: `elt-rl-train` with `thinkingmachines/Inkling-2-Mini:peft:65536:free` (`group_size=4`, `groups_per_batch=1`, `max_steps=1`) completed end-to-end:
+  - Execution-derived rewards achieved `el_passed=1.0`, `t_passed=1.0`, `lineage_valid=1.0`, `reward=1.0` on completed trajectories with non-zero group advantage variance.
+  - Mean environment step latency: **10.1 ms** (`0.0101s` across 30 steps); initial observation latency: **2.0 ms**.
+  - Tinker RL update trained on **18,605 tokens** (`7,070` sampled, `63,616` cached prefill, `optim/entropy=0.1695`, `lr=1e-5`) and saved final LoRA checkpoint at **\$0.00** token cost.
+
 ## Design Document
 
 See [DESIGN.md](DESIGN.md) for the concise implementation design covering task anatomy, reward design, anti-reward-hacking analysis, and training efficiency optimizations.

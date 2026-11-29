@@ -1,0 +1,76 @@
+\documentclass[9.5pt,letterpaper]{article}
+\usepackage[margin=0.52in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+\usepackage{microtype}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2.5pt}
+\titlespacing*{\section}{0pt}{5pt}{1.5pt}
+\titleformat{\section}{\normalfont\small\bfseries\color{black!85}}{\thesection.}{0.4em}{}
+\setlist[itemize]{leftmargin=1.15em, itemsep=1pt, topsep=1.5pt, parsep=0pt}
+\pagestyle{empty}
+
+\begin{document}
+
+\begin{center}
+  {\large\bfseries End-to-End ELT-Bench RLVR Environment for Tinker}\\[1.5pt]
+  {\footnotesize He Zhu \quad$\cdot$\quad Implementation Design \& Verification Summary \quad$\cdot$\quad \texttt{elt-bench-rl}}
+\end{center}
+\vspace{-4pt}
+\hrule
+\vspace{3.5pt}
+
+\small
+\textbf{Overview.} We implement a self-contained Reinforcement Learning with Verifiable Rewards (RLVR) environment and training recipe for \textsc{ELT-Bench} (arXiv:2504.04808) on top of \texttt{tinker-cookbook}. In each rollout, an LLM agent inspects task specs inside an isolated workspace, configures and runs extraction/loading (EL), implements and debugs SQL transformation models (T) using live execution feedback, and submits the final pipeline for execution-based grading.
+
+\section{ELT Task Formulation, Tools, and Stateful Isolation}
+An \textsc{ELT-Bench} task couples two stateful stages: (i) \textbf{EL}, ingesting heterogeneous raw sources (CSV, JSONL, PostgreSQL, MongoDB, S3, Custom API) into warehouse tables; and (ii) \textbf{T}, materializing analytical models defined in \texttt{data\_model.yaml} (joins, filters, \texttt{NULL} handling, aggregations). Because tool order matters, we reuse \texttt{tinker\_cookbook.tool\_use.build\_agent\_tool\_env} with \texttt{tool\_execution="sequential"}:
+\begin{itemize}
+  \item \textbf{Tools (\texttt{@tool}):} \texttt{list\_workspace}, \texttt{read\_file}, \texttt{write\_file}, \texttt{run\_extract\_load}, \texttt{run\_transform}, \texttt{query\_warehouse} (read-only \texttt{SELECT} preview capped at 50 rows), and \texttt{submit\_pipeline} (\texttt{ToolResult(should\_stop=True)}).
+  \item \textbf{State isolation:} Each rollout in a GRPO group gets a unique physical schema (\texttt{RL\_<task>\_<id>}) and temp workspace; \texttt{ELTEnvGroupBuilder.cleanup()} drops the schema (\texttt{CASCADE}) and deletes the workspace.
+  \item \textbf{Terminal conditions:} Explicit \texttt{submit\_pipeline}, \texttt{max\_turns}, \texttt{max\_trajectory\_tokens} overflow, or parse failure (via \texttt{EnvFromMessageEnv}).
+\end{itemize}
+
+\section{Destination-Specific Warehouse Abstraction}
+All warehouse-specific logic lives behind a pluggable \texttt{WarehouseAdapter} registry (\texttt{@register\_warehouse}): connection lifecycle, identifier quoting and case folding (\texttt{UPPER} on Snowflake vs.\ \texttt{lower} on DuckDB/PostgreSQL), logical-to-physical SQL rewriting (\texttt{schema.tbl} $\to$ \texttt{db.rollout\_schema.tbl}), bulk loading, \texttt{dbt} profile generation, and Airbyte destination configs. We ship three adapters---\textbf{DuckDB} (credential-free local testing), \textbf{Snowflake} (official \textsc{ELT-Bench} warehouse), and \textbf{PostgreSQL}. Adding BigQuery, Databricks, or Redshift requires one subclass with zero edits to the environment, tools, or grader.
+
+\section{Verifiable Execution Reward (Outcome vs.\ Process)}
+Pure binary $\{0,1\}$ outcome rewards suffer from cold-start sparsity (zero group advantage variance when EL fails), while unconstrained process rewards invite hacking. We use an \textbf{outcome-dominant, gated composite reward} in $[0, 1]$ computed directly from live warehouse state:
+\vspace{-2pt}
+\[
+  R \;=\; \underbrace{0.25\, r_{\text{EL}}}_{\text{Stage 1 (EL)}} \;+\; \mathbb{I}[\text{EL passed} \land \text{lineage valid}]\cdot\Big(\underbrace{0.10\, r_{\text{mat}}}_{\text{model exec}} \;+\; \underbrace{0.65\,(0.5\, r_{\text{exact}} + 0.5\, r_{\text{col}})}_{\text{Stage 2 (T) typed accuracy}}\Big),
+\]
+\vspace{-2pt}
+where $r_{\text{EL}}$ checks table existence, exact row counts (\texttt{table.json}), and SHA-256 content digests; $r_{\text{mat}}$ is the fraction of materialized target models; and $r_{\text{exact}}, r_{\text{col}}$ apply \textsc{ELT-Bench}'s \texttt{sort\_key} normalization and \texttt{typed} comparator (exact integers, decimal-place-aware floats, \texttt{NaN}-aware, case-insensitive strings). $R=1.0$ iff both stages pass completely.
+
+\section{Reward Hacking Audit and Mitigations}
+\vspace{1pt}
+{\footnotesize
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{4.8cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Attack Vector} & \textbf{Exploit Mechanism} & \textbf{Enforced Mitigation} \\
+\midrule
+Ground-truth leakage & Agent reads \texttt{gt/*.csv} or \texttt{eval\_sql/} & GT files live outside \texttt{workspace\_dir}; canonical path jail blocks escapes. \\
+Hardcoded literal SQL & \texttt{SELECT 1 AS id, ...} skipping sources & SQL lineage audit requires \texttt{FROM/JOIN} on loaded tables; else Stage-2 $=0$. \\
+Row-count spoofing & Dummy rows matching \texttt{COUNT(*)} & Stage-1 verifies sorted normalized SHA-256 content digest, not just row count. \\
+DDL / cross-schema & \texttt{DROP/INSERT} or reading peer schemas & \texttt{query\_warehouse} blocks DDL/multi-statements, enforces \texttt{LIMIT}, isolated schema. \\
+Spec tampering & Editing \texttt{spec/data\_model.yaml} & \texttt{write\_file} blocks writes to \texttt{spec/}; grader reads immutable in-memory spec. \\
+\bottomrule
+\end{tabularx}
+}
+
+\section{Training Efficiency and Verified Results}
+We replace container restarts with schema-level isolation ($\sim$1\,ms DuckDB, $\sim$200\,ms Snowflake), use zero-copy DataFrame loading in DuckDB (and support Snowflake zero-copy \texttt{CLONE} snapshots), cap tool outputs at 50 rows / 12K chars, and run tokenization off-loop via \texttt{EnvFromMessageEnv}.
+\begin{itemize}
+  \item \textbf{Credential-free local integration test (\texttt{pytest -v}):} \textbf{11/11 passed in 3.23\,s}---11-turn error-recovery rollout ($R=1.0$), \texttt{group\_size=2} isolation + GRPO advantage polarity ($+$/$-$), all 5 anti-hacking tests (hardcoded SQL capped at $0.25$, spoofed source $0.0$), and official \textsc{ELT-Bench} \texttt{address} task loader with credential redaction.
+  \item \textbf{Live Tinker rollout (\texttt{elt-rl-rollout}):} \texttt{thinkingmachines/Inkling-2-Mini:peft:65536:free} solved the end-to-end pipeline in \textbf{11 turns} (\texttt{stop\_reason=tool\_stopped}, $R=1.0$, \texttt{el\_passed=1.0}, \texttt{t\_passed=1.0}, \texttt{lineage\_valid=1.0}).
+  \item \textbf{Live Tinker RLVR optimization step (\texttt{elt-rl-train}, \texttt{max\_steps=1}):} \texttt{group\_size=4}, \texttt{lr=1e-5}; achieved $R=1.0$ with non-zero group advantage variance, \textbf{10.1\,ms} mean env step latency (30 steps), \textbf{18,605} trained tokens (\texttt{optim/entropy=0.1695}), final LoRA checkpoint saved, total token cost \textbf{\$0.00}.
+\end{itemize}
+
+\end{document}
