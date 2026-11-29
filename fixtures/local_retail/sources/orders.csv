@@ -1,0 +1,7 @@
+order_id,customer_id,product_id,quantity,status
+1001,1,101,2,completed
+1002,1,102,1,completed
+1003,2,103,3,completed
+1004,2,102,2,cancelled
+1005,3,102,4,completed
+1006,4,101,1,cancelled

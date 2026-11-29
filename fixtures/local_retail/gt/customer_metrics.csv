@@ -1,0 +1,5 @@
+customer_id,name,region,completed_orders,total_spend
+1,Alice,West,2,286.0
+2,Bob,East,1,240.0
+3,Charlie,West,1,180.0
+4,Diana,East,0,0.0

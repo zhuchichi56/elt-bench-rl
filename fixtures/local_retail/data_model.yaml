@@ -1,0 +1,23 @@
+models:
+  - name: customer_metrics
+    description: One row per customer with completed order count and total spend.
+    columns:
+      - name: customer_id
+        description: Unique integer customer ID.
+      - name: name
+        description: Customer name.
+      - name: region
+        description: Customer region.
+      - name: completed_orders
+        description: Number of orders with status = 'completed'. Replace NULL with 0.
+      - name: total_spend
+        description: Total spend (SUM of quantity * unit_price) across orders with status = 'completed'. Replace NULL with 0.0.
+  - name: category_revenue
+    description: Revenue and units sold per product category across completed orders.
+    columns:
+      - name: category
+        description: Product category name.
+      - name: completed_units
+        description: Total quantity sold for orders with status = 'completed'.
+      - name: total_revenue
+        description: Total revenue (SUM of quantity * unit_price) for orders with status = 'completed'.

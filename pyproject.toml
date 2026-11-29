@@ -1,0 +1,51 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "elt-bench-rl"
+version = "0.1.0"
+description = "End-to-end Tinker RLVR environment and recipe for ELT-Bench"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "chz>=0.4.0",
+    "duckdb>=1.1.0",
+    "numpy>=1.26.0",
+    "pandas>=2.2.0",
+    "pyyaml>=6.0.1",
+    "requests>=2.31.0",
+    "tinker>=0.38.0",
+    "tinker-cookbook",
+]
+
+[project.optional-dependencies]
+snowflake = [
+    "snowflake-connector-python>=3.12.0",
+    "dbt-snowflake>=1.8.0",
+]
+postgres = [
+    "psycopg[binary]>=3.2.0",
+    "dbt-postgres>=1.8.0",
+]
+dbt = [
+    "dbt-duckdb>=1.8.0",
+]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+]
+
+[project.scripts]
+elt-rl-train = "elt_bench_rl.train:entrypoint"
+elt-rl-rollout = "elt_bench_rl.rollout_cli:entrypoint"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/elt_bench_rl"]
+
+[tool.uv.sources]
+tinker-cookbook = { git = "https://github.com/thinking-machines-lab/tinker-cookbook.git" }
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

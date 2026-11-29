@@ -1,0 +1,80 @@
+# ELT-Bench RLVR Environment for Tinker
+
+A self-contained [Tinker](https://tinker-docs.thinkingmachines.ai/tinker/) Reinforcement Learning with Verifiable Rewards (RLVR) environment and training recipe for [ELT-Bench](https://arxiv.org/abs/2504.04808), built directly on [tinker-cookbook](https://github.com/thinking-machines-lab/tinker-cookbook).
+
+## Key Features
+
+- **Native `tinker-cookbook` integration**: Reuses `build_agent_tool_env` (`AgentToolMessageEnv` + `EnvFromMessageEnv` with `tool_execution="sequential"`), `EnvGroupBuilder`, `RLDataset`, `RLDatasetBuilder`, and `tinker_cookbook.rl.train.main`.
+- **Destination-specific warehouse abstraction (`WarehouseAdapter`)**: Pluggable registry (`@register_warehouse`) with built-in **DuckDB** (credential-free local testing), **Snowflake** (official ELT-Bench cloud warehouse), and **PostgreSQL** adapters. Adding BigQuery, Databricks, or Redshift requires implementing one subclass without touching the environment or grader.
+- **Execution-based verifiable grader (`ELTExecutionGrader`)**:
+  - **Stage 1 (EL)**: Verifies isolated schema, expected raw source tables, exact row counts, and deterministic content digests (blocks dummy-row spoofing).
+  - **Stage 2 (T)**: Runs ELT-Bench's deterministic sort-key normalization and type-aware (`typed`) decimal/NaN/string comparator against ground truth.
+  - **Anti-reward-hacking gates**: Ground-truth CSVs stay outside the workspace; path-jailed workspace tools; read-only `query_warehouse`; SQL lineage audit rejects literal-only hardcoded models; Stage-2 credit is gated on Stage-1 EL completion.
+
+## Quickstart
+
+```bash
+uv sync --extra dev
+```
+
+### 1. Credential-Free Local Integration Test (Grading Test #1)
+
+Runs end-to-end rollouts through `ELTEnvGroupBuilder` + `DuckDBWarehouseAdapter` + `ELTExecutionGrader` (happy path with error-recovery feedback, parallel schema isolation, anti-reward-hacking attacks, and official ELT-Bench task loading) with **zero external credentials**:
+
+```bash
+uv run pytest -v
+```
+
+### 2. Credentialed Rollout on an Official ELT-Bench Task (Grading Test #2)
+
+First install Snowflake extras if targeting Snowflake:
+
+```bash
+uv sync --extra snowflake
+export TINKER_API_KEY="your-tinker-api-key"
+```
+
+Run a single rollout on an official ELT-Bench task (e.g. `address` or `beer_factory`):
+
+```bash
+uv run elt-rl-rollout \
+  --model-name thinkingmachines/Inkling-2-Mini:peft:65536:free \
+  --elt-bench-root /path/to/ELT-Bench \
+  --task-name beer_factory \
+  --warehouse-type snowflake \
+  --database ELT \
+  --credential-path ./snowflake_credential.json \
+  --airbyte-credential-path ./airbyte_credential.json
+```
+
+Or run a credentialed Tinker rollout against the built-in local DuckDB fixture (no Snowflake/Airbyte needed):
+
+```bash
+uv run elt-rl-rollout \
+  --model-name thinkingmachines/Inkling-2-Mini:peft:65536:free \
+  --warehouse-type duckdb
+```
+
+### 3. Tinker RLVR Optimization Step (Grading Test #3)
+
+Run at least 1 full Tinker RLVR optimization step (`forward_backward` + `optim_step`) using execution-derived rewards:
+
+```bash
+export TINKER_API_KEY="your-tinker-api-key"
+
+uv run elt-rl-train \
+  model_name="thinkingmachines/Inkling-2-Mini:peft:65536:free" \
+  warehouse_type="duckdb" \
+  group_size=4 \
+  groups_per_batch=1 \
+  max_turns=12 \
+  max_steps=1
+```
+
+## Adding a New Data Warehouse
+
+Implement a subclass of `WarehouseAdapter` in `src/elt_bench_rl/warehouses/` and decorate it with `@register_warehouse("bigquery")` (implementing `connect`, `close`, `create_isolated_namespace`, `drop_namespace`, `quote_ident`, `normalize_ident`, `execute_ddl`, `query_df`, `list_tables`, `table_row_count`, and `load_dataframe`). Neither `env.py`, `tools.py`, nor `grader.py` needs modification.
+
+## Design Document
+
+See [DESIGN.md](DESIGN.md) for the concise implementation design covering task anatomy, reward design, anti-reward-hacking analysis, and training efficiency optimizations.

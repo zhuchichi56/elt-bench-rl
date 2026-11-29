@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.duckdb
+*.duckdb.wal
+.env
+*.credential.json
+*_credential.json
+runs/
+dist/
+build/
+*.egg-info/

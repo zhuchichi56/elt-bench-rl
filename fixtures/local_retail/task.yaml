@@ -1,0 +1,19 @@
+task_name: local_retail
+logical_schema: local_retail
+description: >
+  Build a retail analytics ELT pipeline from raw JSONL and CSV sources into the
+  target warehouse. Extract and load customers, products, and orders, then create
+  two analytical models: customer_metrics and category_revenue.
+sources:
+  - file: customers.jsonl
+    format: jsonl
+    table: customers
+  - file: products.csv
+    format: csv
+    table: products
+  - file: orders.csv
+    format: csv
+    table: orders
+sort_keys:
+  customer_metrics: [customer_id]
+  category_revenue: [category]
